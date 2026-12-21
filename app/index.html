@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'"
+    />
+    <title>签到助手</title>
+    <link rel="icon" type="image/svg+xml" href="icon.svg" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="window-titlebar">
+      <div class="window-title"><img src="icon.svg" alt="" /><span>签到助手</span></div>
+      <div class="titlebar-actions">
+        <button type="button" class="titlebar-button" id="dataDir" aria-label="打开数据目录" title="打开数据目录">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v2" />
+            <path d="M3 7v12a2 2 0 0 0 2 2h14l3-11H8l-3 9" />
+          </svg>
+        </button>
+        <button type="button" class="titlebar-button titlebar-quit" id="quit" aria-label="退出软件" title="退出软件">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M12 3v9M6.35 6.35a8 8 0 1 0 11.3 0" />
+          </svg>
+        </button>
+      </div>
+    </div>
+    <aside class="sidebar">
+      <div class="brand">
+        <img class="brand-icon" src="icon.svg" alt="" />
+        <div>签到助手</div>
+      </div>
+      <div class="nav-label">工作台</div>
+      <button class="nav active" data-tab="accounts">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="7" rx="1.5" />
+          <rect x="14" y="3" width="7" height="7" rx="1.5" />
+          <rect x="3" y="14" width="7" height="7" rx="1.5" />
+          <rect x="14" y="14" width="7" height="7" rx="1.5" />
+        </svg>
+        我的账号
+      </button>
+      <button class="nav" data-tab="logs">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="5" y="3" width="14" height="18" rx="2" />
+          <path d="M9 8h6M9 12h6M9 16h4" />
+        </svg>
+        签到记录
+      </button>
+      <button class="nav" data-tab="settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg>
+        设置
+      </button>
+      <div class="sidebar-footer">
+        <button type="button" class="sidebar-update hidden" id="updateNotice" aria-label="发现新版本"></button>
+        <button type="button" class="sidebar-version hidden" id="appVersion" aria-label="软件版本" title="点击检查更新"></button>
+      </div>
+    </aside>
+    <main>
+      <header class="page-header">
+        <h1 id="pageName">我的账号</h1>
+        <div class="page-header-meta">
+          <span class="schedule-chip hidden" id="scheduleSummary"></span>
+          <span class="date" id="date"></span>
+        </div>
+      </header>
+      <div id="warning" class="notice hidden"></div>
+      <section id="accountsView">
+        <div class="account-panel">
+          <div class="panel-heading">
+            <div class="panel-summary">
+              <div id="accountFilters" class="account-filters" role="tablist" aria-label="账号筛选">
+                <button type="button" id="filterAll" class="filter-tab active" role="tab" aria-selected="true">
+                  全部 <span id="total" class="filter-count">0</span>
+                </button>
+                <button
+                  type="button"
+                  id="filterAttention"
+                  class="filter-tab filter-attention hidden"
+                  role="tab"
+                  aria-selected="false"
+                >
+                  待处理 <span id="attention" class="filter-count">0</span>
+                </button>
+              </div>
+              <button type="button" id="totalBalance" class="total-balance hidden">
+                <strong id="totalBalanceValue" class="total-balance-value" aria-live="polite">—</strong>
+              </button>
+              <div id="todayProgress" class="today-progress hidden">
+                <svg class="today-ring" viewBox="0 0 16 16" aria-hidden="true">
+                  <circle class="today-ring-track" cx="8" cy="8" r="6" />
+                  <circle id="completedRing" class="today-ring-fill" cx="8" cy="8" r="6" />
+                  <path class="today-ring-check" d="M5.2 8.2 7.1 10.1 10.9 6.1" />
+                </svg>
+                <span class="today-progress-label"
+                  >今日 <strong id="completed">0</strong><span class="progress-slash">/</span
+                  ><span id="todayTotal">0</span></span
+                >
+              </div>
+            </div>
+            <div class="panel-actions">
+              <button id="stopBatch" class="button danger hidden">停止签到</button
+              ><button id="checkAll" class="button secondary">↻ 全部签到</button
+              ><button class="button primary" id="addAccount">＋ 添加账号</button>
+            </div>
+          </div>
+          <div id="empty" class="empty">
+            <div class="empty-icon">✓</div>
+            <h3>从第一个账号开始</h3>
+            <button class="button primary" id="emptyAdd">添加账号</button>
+          </div>
+          <div id="accountList" class="account-list"></div>
+        </div>
+      </section>
+      <section id="logsView" class="hidden">
+        <div class="log-panel">
+          <div id="logPanelHeading" class="panel-heading log-panel-heading hidden">
+            <div class="log-filters" id="logSiteFilters" role="tablist" aria-label="按站点筛选签到记录"></div>
+          </div>
+          <div id="logsList"></div>
+        </div>
+      </section>
+      <section id="settingsView" class="hidden">
+        <form id="settingsForm">
+          <div class="settings-panel">
+            <div class="settings-card">
+              <div class="setting-meta">
+                <h2>启动时自动签到</h2>
+              </div>
+              <label class="switch"
+                ><input type="checkbox" id="startupEnabled" aria-label="启动时自动签到" /><span></span
+              ></label>
+            </div>
+            <div class="settings-card">
+              <div class="setting-meta">
+                <h2>定时签到</h2>
+                <p id="nextRun" class="schedule-note hidden" role="status"></p>
+              </div>
+              <div class="setting-controls">
+                <input id="dailyTime" type="time" value="17:00" aria-label="执行时间" required />
+                <label class="switch"
+                  ><input type="checkbox" id="dailyEnabled" aria-label="定时签到" /><span></span
+                ></label>
+              </div>
+            </div>
+            <div class="settings-card">
+              <div class="setting-meta">
+                <h2>开机自启</h2>
+              </div>
+              <label class="switch"
+                ><input type="checkbox" id="autoLaunchEnabled" aria-label="开机自启" /><span></span
+              ></label>
+            </div>
+            <div class="settings-card">
+              <div class="setting-meta">
+                <h2>后台消息提醒</h2>
+              </div>
+              <label class="switch"
+                ><input type="checkbox" id="notificationsEnabled" aria-label="后台消息提醒" /><span></span
+              ></label>
+            </div>
+            <div class="settings-card">
+              <div class="setting-meta">
+                <h2>浏览器</h2>
+              </div>
+              <div id="browserPicker" class="segmented" role="radiogroup" aria-label="浏览器">
+                <button type="button" class="segmented-option active" role="radio" aria-checked="true" data-browser-value="chrome">
+                  Chrome
+                </button>
+                <button type="button" class="segmented-option" role="radio" aria-checked="false" data-browser-value="edge">
+                  Edge
+                </button>
+              </div>
+            </div>
+            <div class="settings-card">
+              <div class="setting-meta">
+                <h2>外观主题</h2>
+              </div>
+              <div id="themePicker" class="segmented" role="radiogroup" aria-label="外观主题">
+                <button type="button" class="segmented-option active" role="radio" aria-checked="true" data-theme-value="system">
+                  跟随系统
+                </button>
+                <button type="button" class="segmented-option" role="radio" aria-checked="false" data-theme-value="light">
+                  浅色
+                </button>
+                <button type="button" class="segmented-option" role="radio" aria-checked="false" data-theme-value="dark">
+                  深色
+                </button>
+              </div>
+            </div>
+            <div class="settings-card">
+              <div class="setting-meta">
+                <h2>数据备份</h2>
+              </div>
+              <div class="setting-controls backup-controls">
+                <button type="button" class="button secondary" id="exportConfig">导出配置</button>
+                <button type="button" class="button secondary" id="importConfig">导入配置</button>
+              </div>
+            </div>
+          </div>
+          <div class="settings-footer">
+            <button type="submit" class="button primary">保存设置</button>
+          </div>
+        </form>
+      </section>
+    </main>
+    <dialog id="accountDialog" aria-label="添加账号">
+      <form id="accountForm">
+        <div class="dialog-heading">
+          <h2 id="accountTitle">添加账号</h2>
+          <button type="button" class="icon-button" id="closeDialog" aria-label="关闭">×</button>
+        </div>
+        <div id="accountProgress" class="note hidden" role="status" aria-live="polite"></div>
+        <div id="accountError" class="notice hidden" role="alert"></div>
+        <label for="accountName">备注</label><input id="accountName" maxlength="40" required autocomplete="off" />
+        <div id="siteFields">
+          <label id="accountSiteLabel" for="accountSitePreset">站点</label>
+          <div class="site-picker">
+            <div id="customSiteField" class="hidden">
+              <input
+                id="accountSite"
+                type="text"
+                inputmode="url"
+                aria-label="站点网址"
+                placeholder="输入网址"
+                disabled
+                autocomplete="off"
+                spellcheck="false"
+              />
+            </div>
+            <select id="accountSitePreset" aria-label="选择站点">
+              <option value="https://anyrouter.top">AnyRouter</option>
+              <option value="https://agentrouter.org">AgentRouter</option>
+              <option value="custom">自定义网址</option>
+            </select>
+          </div>
+          <div id="checkinModeField" class="hidden">
+            <label for="accountCheckinMode">签到方式</label
+            ><select id="accountCheckinMode">
+              <option value="api" selected>接口签到</option>
+              <option value="profile">个人资料页签到</option>
+              <option value="relogin">重新登录签到</option>
+            </select>
+          </div>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" class="button secondary" id="cancelDialog">取消</button
+          ><button type="submit" class="button primary" id="submitAccount">打开 Chrome 登录</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="removeDialog">
+      <h2>移除这个账号？</h2>
+      <p>将清除该账号的登录状态、已存密码和签到记录。</p>
+      <div class="dialog-actions">
+        <button id="cancelRemove" class="button secondary">取消</button
+        ><button id="confirmRemove" class="button danger">移除账号</button>
+      </div>
+    </dialog>
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+    <script src="renderer.js"></script>
+  </body>
+</html>

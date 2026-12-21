@@ -1,0 +1,24 @@
+{
+  "name": "checkin-helper",
+  "version": "1.0.0",
+  "productName": "签到助手",
+  "private": true,
+  "description": "面向 AnyRouter、AgentRouter 及兼容站点的桌面签到助手",
+  "license": "GPL-3.0-only",
+  "homepage": "https://github.com/xiay6763-bit/checkin-helper#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/xiay6763-bit/checkin-helper.git"
+  },
+  "bugs": {
+    "url": "https://github.com/xiay6763-bit/checkin-helper/issues"
+  },
+  "main": "app/main.cjs",
+  "scripts": {
+    "check": "node tools/check-project.cjs",
+    "test": "node --test tests/*.test.cjs",
+    "test:chrome": "node --test tests/anyrouter-profile.integration.cjs tests/chrome.integration.cjs tests/chrome-open.integration.cjs tests/edge.integration.cjs tests/background-checkin.integration.cjs tests/oauth-login.integration.cjs tests/website-login.integration.cjs tests/website-session.integration.cjs tests/cancellation.integration.cjs",
+    "test:api": "node --test tests/api.integration.cjs",
+    "test:cleanup": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/project-cleanup.test.ps1"
+  }
+}

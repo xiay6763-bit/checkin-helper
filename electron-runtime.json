@@ -1,0 +1,9 @@
+{
+  "version": "41.1.0",
+  "platform": "win32",
+  "architecture": "x64",
+  "archive": "electron-v41.1.0-win32-x64.zip",
+  "url": "https://github.com/electron/electron/releases/download/v41.1.0/electron-v41.1.0-win32-x64.zip",
+  "checksumsUrl": "https://github.com/electron/electron/releases/download/v41.1.0/SHASUMS256.txt",
+  "sha256": "bbb798d1817bc173a187c1de30432247e48046f737fa13ade126fe3788303b81"
+}

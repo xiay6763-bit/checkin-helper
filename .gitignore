@@ -1,0 +1,23 @@
+# Build outputs, staged releases, installers and backups
+/签到助手/
+/签到助手-*/
+/dist/
+
+# QA, cleanup and temporary artifacts
+/.artifacts/
+/.build-*/
+/.cleanup-tests-*/
+/.qa-*
+/.source-before-*.zip
+*.log
+*.tmp
+
+# Local exports, secrets, IDE/assistant state and OS files
+checkin-helper-backup-*.json
+.env
+.env.*
+/AGENTS.md
+/.claude/
+/node_modules/
+Thumbs.db
+Desktop.ini

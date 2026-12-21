@@ -1,0 +1,14 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "strict": false,
+    "skipLibCheck": true
+  },
+  "include": ["app/**/*.cjs", "app/**/*.js", "tools/**/*.d.ts", "tools/**/*.cjs", "tests/**/*.cjs"],
+  "exclude": ["签到助手", "签到助手-*", "dist", "node_modules", ".artifacts"]
+}

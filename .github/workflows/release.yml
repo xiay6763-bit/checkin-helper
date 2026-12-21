@@ -1,0 +1,85 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Validate version
+        id: meta
+        shell: pwsh
+        run: |
+          $pkg = Get-Content -LiteralPath 'package.json' -Raw -Encoding UTF8 | ConvertFrom-Json
+          $version = [string]$pkg.version
+          if ($version -notmatch '^\d+\.\d+\.\d+$') {
+            throw "Invalid package.json version: $version"
+          }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "Tag '$($env:GITHUB_REF_NAME)' does not match package.json version 'v$version'."
+          }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag=v$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Static checks and unit tests
+        shell: cmd
+        run: |
+          npm run check && npm test && npm run test:cleanup
+
+      - name: Build and verify packaged app
+        shell: powershell
+        run: |
+          & .\build.ps1
+
+      - name: Build Windows installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+          if (-not $iscc) {
+            $candidate = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+            if (Test-Path -LiteralPath $candidate) { $iscc = $candidate }
+          }
+          if (-not $iscc) { throw 'Inno Setup (ISCC.exe) not found on runner.' }
+
+          $version = '${{ steps.meta.outputs.version }}'
+          $sourceDir = (Resolve-Path -LiteralPath '签到助手').Path
+          $outDir = Join-Path (Get-Location).Path 'dist'
+          New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+
+          & $iscc "/DAppVersion=$version" "/DSourceDir=$sourceDir" "/DOutputDir=$outDir" 'installer\checkin-helper.iss'
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+
+          $setupExe = Join-Path $outDir "CheckinHelper-Setup-$version.exe"
+          if (-not (Test-Path -LiteralPath $setupExe)) { throw "Expected installer not found: $setupExe" }
+
+          $hash = (Get-FileHash -LiteralPath $setupExe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  CheckinHelper-Setup-$version.exe" | Set-Content -LiteralPath (Join-Path $outDir 'SHA256SUMS.txt') -Encoding Ascii
+
+      - name: Upload Release Assets
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v3
+        with:
+          generate_release_notes: true
+          files: |
+            dist/CheckinHelper-Setup-${{ steps.meta.outputs.version }}.exe
+            dist/SHA256SUMS.txt
