@@ -522,12 +522,12 @@ test('renderer updates browser buttons, dialog labels and saves Chrome/Edge sett
   get('addAccount').onclick();
   assert.equal(get('submitAccount').textContent, '打开 Edge 登录');
 
-  // Clicking Chrome and saving persists browser: 'chrome'.
+  // Clicking Chrome automatically persists browser: 'chrome'.
   browserButtons[0].click();
   assert.equal(browserButtons[0].getAttribute('aria-checked'), 'true');
   assert.equal(browserButtons[1].getAttribute('aria-checked'), 'false');
 
-  await get('settingsForm').onsubmit({ preventDefault() {} });
+  await new Promise((resolve) => setImmediate(resolve));
   const settingsCall = calls.find((c) => c.action === 'settings');
   assert.equal(settingsCall.value.browser, 'chrome');
 });

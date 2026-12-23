@@ -757,7 +757,7 @@ test('inline header summary replaces stat cards, filters attention accounts, and
   assert.equal(h.get('todayProgress').classList.contains('hidden'), false);
   assert.equal(h.get('todayProgress').classList.contains('is-done'), false);
   assert.equal(h.get('filterAttention').classList.contains('hidden'), false);
-  assert.equal(h.get('scheduleSummary').textContent, '下次定时 明日 19:00');
+  assert.equal(h.get('scheduleSummary').textContent, '下次签到 明日 19:00');
   assert.equal(h.get('scheduleSummary').classList.contains('hidden'), false);
 
   h.get('filterAttention').onclick();
@@ -775,7 +775,7 @@ test('inline header summary replaces stat cards, filters attention accounts, and
   assert.equal(h.get('accountList').classList.contains('is-filtered'), false);
   assert.equal(h.get('accountList').children.length, 3);
   assert.equal(h.get('todayProgress').classList.contains('is-done'), true);
-  assert.equal(h.get('scheduleSummary').textContent, '下次定时 今日 19:00');
+  assert.equal(h.get('scheduleSummary').textContent, '下次签到 今日 19:00');
 
   vm.runInNewContext("switchTab('settings')", h.context);
   assert.equal(h.get('scheduleSummary').classList.contains('hidden'), true);

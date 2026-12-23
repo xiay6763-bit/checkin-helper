@@ -206,7 +206,7 @@ module.exports = ({ mainWindow, app, fs, path, process, offlineSmoke }) => {
                 settingsRowMatchesAccountHeight:rects.length>1&&rects.slice(0,-1).every(r=>Math.abs(r.height-accountRowHeight)<=0.5)&&Math.abs(rects.at(-1).height-lastAccountRowHeight)<=0.5,
                 settingsRowsContiguous:rects.slice(1).every((r,i)=>Math.abs(r.top-rects[i].bottom)<=0.5),
                 notificationToggle:document.getElementById('notificationsEnabled').checked,
-                nextRunHiddenWhenDisabled:document.getElementById('nextRun').textContent===''&&document.getElementById('nextRun').classList.contains('hidden'),
+                nextRunHiddenWhenDisabled:!document.getElementById('nextRun')&&document.getElementById('scheduleSummary').textContent===''&&document.getElementById('scheduleSummary').classList.contains('hidden'),
                 settingsOverflow:document.documentElement.scrollWidth > innerWidth
               };
             })()`),

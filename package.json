@@ -1,6 +1,6 @@
 {
   "name": "checkin-helper",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "productName": "签到助手",
   "private": true,
   "description": "面向 AnyRouter、AgentRouter 及兼容站点的桌面签到助手",

@@ -27,7 +27,11 @@ let currentState,
   removingId = null,
   removingSubmitting = false,
   toastTimer,
-  settingsDirty = false;
+  settingsSaving = false,
+  settingsQueued = false,
+  dailyTimeSaveTimer = null;
+const DAILY_TIME_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+const DAILY_TIME_SAVE_DELAY_MS = 400;
 const siteMetaCache = new Map();
 const dialogState = {
   editingId: null,
@@ -57,13 +61,13 @@ function formatScheduleSummary(nextRun, today) {
   const match = String(nextRun).match(/(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})/);
   if (!match) return String(nextRun);
   const [, day, time] = match;
-  if (day === today) return `下次定时 今日 ${time}`;
+  if (day === today) return `下次签到 今日 ${time}`;
   const todayDate = new Date(`${today}T00:00:00Z`);
   if (!Number.isNaN(todayDate.getTime())) {
     const tomorrow = new Date(todayDate.getTime() + 86400000).toISOString().slice(0, 10);
-    if (day === tomorrow) return `下次定时 明日 ${time}`;
+    if (day === tomorrow) return `下次签到 明日 ${time}`;
   }
-  return `下次定时 ${day.slice(5).replace('-', '/')} ${time}`;
+  return `下次签到 ${day.slice(5).replace('-', '/')} ${time}`;
 }
 
 function updateScheduleSummary(state) {
@@ -613,8 +617,6 @@ function render(state) {
         ? `停止刷新 (${refreshing.done}/${refreshing.total})`
         : '停止刷新'
       : '停止签到';
-  $('nextRun').textContent = state.nextRun || '';
-  $('nextRun').classList.toggle('hidden', !state.nextRun);
   updateScheduleSummary(state);
   const list = $('accountList');
   list.classList.toggle('is-filtered', accountFilter !== 'all');
@@ -653,7 +655,7 @@ function render(state) {
     if (list.children[index] !== rows[index]) list.insertBefore(rows[index], list.children[index] || null);
   }
   renderLogs(state);
-  if (!settingsDirty) fillSettings(state.settings);
+  if (!settingsSaving && !settingsQueued && !dailyTimeSaveTimer) fillSettings(state.settings);
   if (state.pendingAdd && !dialogState.editingId) {
     const draft = state.pendingAdd;
     if (!dialogState.handledOutcomes.has(draft.id)) {
@@ -718,7 +720,7 @@ function updateDailyTimeAppearance() {
 
 function fillSettings(s) {
   $('dailyEnabled').checked = s.dailyEnabled;
-  $('dailyTime').value = s.dailyTime;
+  if ($('dailyTime').value !== s.dailyTime) $('dailyTime').value = s.dailyTime;
   $('startupEnabled').checked = s.startupEnabled;
   $('notificationsEnabled').checked = s.notificationsEnabled !== false;
   if ($('autoLaunchEnabled')) $('autoLaunchEnabled').checked = s.autoLaunchEnabled === true;
@@ -993,45 +995,135 @@ $('totalBalance').onclick = () =>
     })
     .catch(() => {});
 $('stopBatch').onclick = () => call('stopBatch').catch(() => {});
-$('settingsForm').addEventListener('input', () => {
-  settingsDirty = true;
+function clearDailyTimeSaveTimer() {
+  if (!dailyTimeSaveTimer) return;
+  clearTimeout(dailyTimeSaveTimer);
+  dailyTimeSaveTimer = null;
+}
+function currentSettingsPayload() {
+  const rawDailyTime = String($('dailyTime')?.value || '');
+  const dailyTime = DAILY_TIME_RE.test(rawDailyTime)
+    ? rawDailyTime
+    : currentState?.settings?.dailyTime || '17:00';
+  return {
+    proxyMode: 'system',
+    proxyServer: '',
+    dailyEnabled: Boolean($('dailyEnabled')?.checked),
+    dailyTime,
+    startupEnabled: Boolean($('startupEnabled')?.checked),
+    notificationsEnabled: Boolean($('notificationsEnabled')?.checked),
+    autoLaunchEnabled: Boolean($('autoLaunchEnabled')?.checked),
+    browser: selectedBrowser,
+    theme: selectedTheme,
+  };
+}
+function sameSettings(a, b) {
+  if (!a || !b) return false;
+  return (
+    a.dailyEnabled === Boolean(b.dailyEnabled) &&
+    a.dailyTime === String(b.dailyTime || '') &&
+    a.startupEnabled === (b.startupEnabled !== false) &&
+    a.notificationsEnabled === (b.notificationsEnabled !== false) &&
+    a.autoLaunchEnabled === (b.autoLaunchEnabled === true) &&
+    a.browser === (b.browser === 'edge' ? 'edge' : 'chrome') &&
+    a.theme === (['system', 'light', 'dark'].includes(b.theme) ? b.theme : 'system')
+  );
+}
+async function persistSettings({ force = false } = {}) {
+  if (settingsSaving) {
+    settingsQueued = true;
+    return null;
+  }
+  settingsSaving = true;
+  let lastSaved = null;
+  let failed = false;
+  try {
+    do {
+      settingsQueued = false;
+      const payload = currentSettingsPayload();
+      if (!force && currentState?.settings && sameSettings(payload, currentState.settings)) break;
+      force = false;
+      lastSaved = await call('settings', payload);
+      if (currentState) currentState = { ...currentState, settings: lastSaved };
+    } while (settingsQueued);
+  } catch {
+    failed = true;
+    settingsQueued = false;
+    if (currentState?.settings) fillSettings(currentState.settings);
+  } finally {
+    settingsSaving = false;
+  }
+  if (!failed && lastSaved && !dailyTimeSaveTimer) {
+    fillSettings(lastSaved);
+  }
+  return lastSaved;
+}
+function scheduleDailyTimeSave() {
+  clearDailyTimeSaveTimer();
+  const value = String($('dailyTime')?.value || '');
+  if (!DAILY_TIME_RE.test(value)) return;
+  if (currentState?.settings && value === currentState.settings.dailyTime) return;
+  dailyTimeSaveTimer = setTimeout(() => {
+    dailyTimeSaveTimer = null;
+    void persistSettings();
+  }, DAILY_TIME_SAVE_DELAY_MS);
+}
+function flushPendingSettings({ force = false } = {}) {
+  const hadPendingDailyTime = Boolean(dailyTimeSaveTimer);
+  clearDailyTimeSaveTimer();
+  if (!hadPendingDailyTime && !force) return Promise.resolve(null);
+  return persistSettings({ force });
+}
+$('settingsForm').addEventListener('input', (event) => {
   updateDailyTimeAppearance();
+  if (event?.target === $('dailyTime')) scheduleDailyTimeSave();
+});
+$('settingsForm').addEventListener('change', (event) => {
+  updateDailyTimeAppearance();
+  if (event?.target === $('dailyTime')) {
+    scheduleDailyTimeSave();
+    return;
+  }
+  clearDailyTimeSaveTimer();
+  void persistSettings();
+});
+$('dailyTime')?.addEventListener?.('blur', () => {
+  if (dailyTimeSaveTimer) {
+    void flushPendingSettings();
+    return;
+  }
+  const value = String($('dailyTime')?.value || '');
+  if (!DAILY_TIME_RE.test(value) && currentState?.settings?.dailyTime) {
+    $('dailyTime').value = currentState.settings.dailyTime;
+  }
+});
+window.addEventListener?.('blur', () => {
+  void flushPendingSettings();
+});
+document.addEventListener?.('visibilitychange', () => {
+  if (document.hidden) void flushPendingSettings();
 });
 document.querySelectorAll('[data-browser-value]').forEach((button) => {
   button.addEventListener('click', () => {
     const browser = button.dataset.browserValue;
     if (browser === selectedBrowser) return;
-    settingsDirty = true;
     applyBrowserSelection(browser);
+    clearDailyTimeSaveTimer();
+    void persistSettings();
   });
 });
 document.querySelectorAll('[data-theme-value]').forEach((button) => {
   button.addEventListener('click', () => {
     const theme = button.dataset.themeValue;
     if (theme === selectedTheme) return;
-    settingsDirty = true;
     applyTheme(theme);
-    window.helper.call('previewTheme', { theme }).catch(() => {});
+    clearDailyTimeSaveTimer();
+    void persistSettings();
   });
 });
 $('settingsForm').onsubmit = async (event) => {
   event.preventDefault();
-  try {
-    const saved = await call('settings', {
-      proxyMode: 'system',
-      proxyServer: '',
-      dailyEnabled: $('dailyEnabled').checked,
-      dailyTime: $('dailyTime').value,
-      startupEnabled: $('startupEnabled').checked,
-      notificationsEnabled: $('notificationsEnabled').checked,
-      autoLaunchEnabled: !!$('autoLaunchEnabled')?.checked,
-      browser: selectedBrowser,
-      theme: selectedTheme,
-    });
-    settingsDirty = false;
-    fillSettings(saved);
-    toast('设置已保存');
-  } catch {}
+  await flushPendingSettings({ force: true });
 };
 $('dataDir').onclick = () => call('dataDir').catch(() => {});
 $('quit').onclick = () => call('quit').catch(() => {});
@@ -1062,7 +1154,8 @@ bindAsyncButton(
   async () => {
     const result = await call('importConfig');
     if (result && !result.canceled) {
-      settingsDirty = false;
+      clearDailyTimeSaveTimer();
+      settingsQueued = false;
       if (result.settings) fillSettings(result.settings);
       toast(result.accounts > 0 ? `已导入 ${result.accounts} 个账号和设置。` : '配置已导入。');
     }
