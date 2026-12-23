@@ -543,15 +543,34 @@ function render(state) {
   const versionNode = $('appVersion');
   if (versionNode) {
     const version = typeof state.version === 'string' && state.version ? `v${state.version}` : '';
-    versionNode.textContent = version;
+    const update = state.update && typeof state.update === 'object' ? state.update : {};
+    const updateVersion = update.available && typeof update.version === 'string' ? update.version : '';
+    const updateStatus = typeof update.status === 'string' ? update.status : 'idle';
+    const isUpdating = updateStatus !== 'idle';
+    let label = version;
+    let tooltip = '点击检查更新';
+    if (updateStatus === 'downloading') {
+      label = typeof update.progress === 'number' ? `更新中 ${update.progress}%` : '正在下载…';
+      tooltip =
+        typeof update.progress === 'number'
+          ? `正在下载 v${updateVersion}（${update.progress}%）`
+          : `正在下载 v${updateVersion}…`;
+    } else if (updateStatus === 'verifying') {
+      label = '正在校验…';
+      tooltip = `正在校验 v${updateVersion} 安装包…`;
+    } else if (updateStatus === 'installing') {
+      label = '正在重启…';
+      tooltip = `正在安装 v${updateVersion} 并重启…`;
+    } else if (updateVersion) {
+      tooltip = `发现新版本 v${updateVersion}，点击更新`;
+    }
+    versionNode.textContent = label;
+    versionNode.setAttribute?.('data-tooltip', tooltip);
+    versionNode.setAttribute?.('aria-label', tooltip);
     versionNode.classList.toggle('hidden', !version);
-  }
-  const updateNode = $('updateNotice');
-  if (updateNode) {
-    const updateVersion = state.update?.available && typeof state.update.version === 'string' ? state.update.version : '';
-    updateNode.textContent = updateVersion ? `发现新版本 v${updateVersion}` : '';
-    updateNode.title = updateVersion ? '前往 GitHub Releases 下载新版本' : '';
-    updateNode.classList.toggle('hidden', !updateVersion);
+    versionNode.classList.toggle('has-update', Boolean(updateVersion) && !isUpdating);
+    versionNode.classList.toggle('is-updating', isUpdating);
+    if (isUpdating) versionNode.disabled = true;
   }
   $('warning').classList.toggle('hidden', !state.warning);
   $('warning').textContent = state.warning || '';
@@ -1162,20 +1181,25 @@ bindAsyncButton(
   },
   { getDisabled: () => !!currentState?.busy },
 );
-const updateNoticeButton = $('updateNotice');
-if (updateNoticeButton) {
-  updateNoticeButton.onclick = () => call('openRelease').catch(() => {});
-}
-bindAsyncButton($('appVersion'), async () => {
-  const result = await call('checkUpdate');
-  if (result?.available && result.version) {
-    toast(`发现新版本 v${result.version}，点击左下角提示前往下载。`);
-  } else if (result?.checked) {
-    toast('当前已是最新版本。');
-  } else {
-    toast('暂无法连接 GitHub 检查更新，请稍后重试。');
-  }
-});
+bindAsyncButton(
+  $('appVersion'),
+  async () => {
+    const update = currentState?.update;
+    if (update?.available && update.version) {
+      await call('installUpdate');
+      return;
+    }
+    const result = await call('checkUpdate');
+    if (result?.available && result.version) {
+      toast(`发现新版本 v${result.version}，再次点击版本号即可自动更新。`);
+    } else if (result?.checked) {
+      toast('当前已是最新版本。');
+    } else {
+      toast('暂无法连接 GitHub 检查更新，请稍后重试。');
+    }
+  },
+  { getDisabled: () => Boolean(currentState?.update?.status && currentState.update.status !== 'idle') },
+);
 applyBrowserSelection(selectedBrowser);
 applyTheme(selectedTheme);
 window.helper.onState(render);

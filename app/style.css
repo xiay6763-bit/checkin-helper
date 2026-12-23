@@ -176,6 +176,7 @@ button:active:not(:disabled) {
   padding: 26px 16px 20px;
   position: fixed;
   inset: var(--titlebar-height) auto 0 0;
+  z-index: 20;
   display: flex;
   flex-direction: column;
 }
@@ -251,37 +252,66 @@ button:active:not(:disabled) {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
-}
-.sidebar-update {
-  width: 100%;
-  border: 1px solid var(--accent-border);
-  border-radius: 8px;
-  padding: 6px 10px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 600;
-  text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.sidebar-update:hover {
-  background: var(--accent-faint);
-  color: var(--accent-hover);
-  border-color: var(--accent);
 }
 .sidebar-version {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
   border: 0;
   border-radius: 6px;
-  padding: 3px 6px;
+  padding: 3px 7px 3px 6px;
   background: transparent;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
-  opacity: 0.8;
-  user-select: text;
+  opacity: 0.82;
+  user-select: none;
+}
+.sidebar-version.has-update {
+  opacity: 1;
+}
+.sidebar-version.has-update::after {
+  content: '';
+  position: absolute;
+  top: 1px;
+  right: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #e5484d;
+  box-shadow: 0 0 0 1.5px var(--surface);
+  pointer-events: none;
+}
+.sidebar-version.is-updating {
+  opacity: 1;
+  color: var(--accent);
+}
+.sidebar-version[data-tooltip]::before {
+  content: attr(data-tooltip);
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  padding: 5px 9px;
+  border-radius: 7px;
+  background: var(--toast-bg);
+  color: var(--toast-text);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+  box-shadow: var(--toast-shadow);
+  opacity: 0;
+  transform: translateY(3px);
+  pointer-events: none;
+  transition:
+    opacity 0.14s ease,
+    transform 0.14s ease;
+  z-index: 40;
+}
+.sidebar-version[data-tooltip]:hover::before,
+.sidebar-version[data-tooltip]:focus-visible::before {
+  opacity: 1;
+  transform: translateY(0);
 }
 .sidebar-version:hover:not(:disabled) {
   opacity: 1;
@@ -290,7 +320,11 @@ button:active:not(:disabled) {
 }
 .sidebar-version:disabled {
   cursor: wait;
-  opacity: 0.6;
+  opacity: 0.72;
+}
+.sidebar-version.is-updating:disabled {
+  cursor: progress;
+  opacity: 1;
 }
 .text-button {
   border: 0;

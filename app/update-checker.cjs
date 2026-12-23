@@ -63,6 +63,7 @@ function releaseTagUrl(tag) {
 function createUpdateChecker({
   currentVersion = '',
   fetchImpl,
+  installImpl = null,
   webUrl = LATEST_RELEASE_WEB,
   apiUrl = LATEST_RELEASE_API,
   timeoutMs = DEFAULT_TIMEOUT_MS,
@@ -76,8 +77,13 @@ function createUpdateChecker({
     currentVersion: normalizedCurrent,
     url: RELEASES_URL,
     checkedAt: '',
+    status: 'idle',
+    progress: null,
+    error: '',
   };
   let inflight = null;
+  let inflightInstall = null;
+  let installAbortController = null;
 
   function state() {
     return { ...info };
@@ -88,11 +94,15 @@ function createUpdateChecker({
   }
 
   function apply(next) {
+    const merged = { ...info, ...next };
     const changed =
-      info.available !== next.available ||
-      info.version !== next.version ||
-      info.url !== next.url;
-    info = next;
+      info.available !== merged.available ||
+      info.version !== merged.version ||
+      info.url !== merged.url ||
+      info.status !== merged.status ||
+      info.progress !== merged.progress ||
+      info.error !== merged.error;
+    info = merged;
     if (changed) onChange(state());
   }
 
@@ -196,6 +206,9 @@ function createUpdateChecker({
   }
 
   function check() {
+    if (info.status !== 'idle') {
+      return Promise.resolve({ ...state(), checked: true });
+    }
     if (!inflight) {
       inflight = runCheck().finally(() => {
         inflight = null;
@@ -204,10 +217,63 @@ function createUpdateChecker({
     return inflight;
   }
 
-  return { state, releaseUrl, check };
+  function abort() {
+    if (installAbortController && (info.status === 'downloading' || info.status === 'verifying')) {
+      installAbortController.abort(new Error('软件正在退出，已取消更新下载。'));
+    }
+  }
+
+  function install() {
+    if (inflightInstall) return inflightInstall;
+    if (typeof installImpl !== 'function') {
+      return Promise.reject(new Error('当前环境不支持软件内自动更新。'));
+    }
+    inflightInstall = (async () => {
+      if (!info.available || !info.version) {
+        const checked = await check();
+        if (!checked.checked) {
+          throw new Error('暂无法连接 GitHub 检查更新，请稍后重试。');
+        }
+        if (!info.available || !info.version) {
+          return { ...state(), started: false, upToDate: true };
+        }
+      }
+      const targetVersion = info.version;
+      const controller = new AbortController();
+      installAbortController = controller;
+      apply({ status: 'downloading', progress: 0, error: '' });
+      try {
+        const outcome = await installImpl({
+          version: targetVersion,
+          currentVersion: normalizedCurrent,
+          signal: controller.signal,
+          onProgress: ({ stage, progress } = {}) => {
+            if (controller.signal.aborted) return;
+            const nextStatus = stage === 'verifying' ? 'verifying' : stage === 'installing' ? 'installing' : 'downloading';
+            const nextProgress = Number.isFinite(progress) ? Math.max(0, Math.min(100, Math.round(progress))) : null;
+            apply({ status: nextStatus, progress: nextProgress, error: '' });
+          },
+        });
+        apply({ status: 'installing', progress: 100, error: '' });
+        return { ...state(), started: true, ...(outcome && typeof outcome === 'object' ? outcome : {}) };
+      } catch (error) {
+        const message = String(error?.message || error || '更新失败，请稍后重试。');
+        apply({ status: 'idle', progress: null, error: controller.signal.aborted ? '' : message });
+        throw error;
+      } finally {
+        if (installAbortController === controller) installAbortController = null;
+      }
+    })().finally(() => {
+      inflightInstall = null;
+    });
+    return inflightInstall;
+  }
+
+  return { state, releaseUrl, check, install, abort };
 }
 
 module.exports = {
+  RELEASE_REPO,
   RELEASES_URL,
   LATEST_RELEASE_WEB,
   LATEST_RELEASE_API,

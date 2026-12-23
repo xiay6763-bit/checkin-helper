@@ -58,6 +58,11 @@ const { networkFailure } = require('./network.cjs');
 const { DiagnosticLog } = require('./diagnostic-log.cjs');
 const { createAccountRecords } = require('./account-records.cjs');
 const { createUpdateChecker } = require('./update-checker.cjs');
+const {
+  downloadAndVerifyUpdate,
+  launchUpdateInstaller,
+  isInstalledApp,
+} = require('./update-installer.cjs');
 const { atomicWriteFile } = require('./atomic-file.cjs');
 const {
   MAX_BACKUP_BYTES,
@@ -121,9 +126,39 @@ const loadingWindows = new Set(),
   notifications = new Set();
 const stateStore = new StateStore(configFile, defaults, fs);
 const diagnosticLog = new DiagnosticLog(dataDir, { enabled: !smoke, fileSystem: fs });
+const updateFetchImpl = typeof net?.fetch === 'function' ? (url, options) => net.fetch(url, options) : null;
 const updateChecker = createUpdateChecker({
   currentVersion: typeof app.getVersion === 'function' ? app.getVersion() : '',
-  fetchImpl: typeof net?.fetch === 'function' ? (url, options) => net.fetch(url, options) : null,
+  fetchImpl: updateFetchImpl,
+  installImpl:
+    process.platform === 'win32' && updateFetchImpl
+      ? async ({ version, currentVersion, signal, onProgress }) => {
+          const downloaded = await downloadAndVerifyUpdate({
+            version,
+            currentVersion,
+            fetchImpl: updateFetchImpl,
+            tempDir: app.getPath('temp'),
+            signal,
+            onProgress,
+            fileSystem: fs,
+          });
+          if (quitting) throw new Error('软件正在退出，已取消更新。');
+          onProgress({ stage: 'installing', progress: 100 });
+          const launched = launchUpdateInstaller({
+            installerPath: downloaded.installerPath,
+            execPath: process.execPath,
+            pid: process.pid,
+            tempDir: app.getPath('temp'),
+            silent: isInstalledApp(process.execPath, fs),
+            fileSystem: fs,
+          });
+          diagnosticLog.info('update.install.launched', `v${version}`, { silent: launched.silent });
+          setTimeout(() => {
+            if (!quitting) app.quit();
+          }, 150);
+          return { silent: launched.silent };
+        }
+      : null,
   onChange: () => publish(),
 });
 const queue = new SerialQueue({
@@ -874,6 +909,9 @@ async function handleAction(action, value) {
     }
     case 'checkUpdate':
       return updateChecker.check();
+    case 'installUpdate':
+      if (isGlobalBusy()) throw new Error('请等当前任务完成后再更新。');
+      return updateChecker.install();
     case 'openRelease':
       await shell.openExternal(updateChecker.releaseUrl());
       return { opened: true };
@@ -897,6 +935,7 @@ else {
     clearTimeout(resumeTimer);
     clearTimeout(updateTimer);
     clearInterval(updateInterval);
+    updateChecker.abort();
     for (const id of activeRuns.keys()) activeRuns.cancel(id);
     const activeBalanceRefresh = balanceRefresher.settled;
     balanceRefresher.stop();
